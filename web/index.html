@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CoreSlice — macOS Storage & System Data Inspector</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- Hardware Instrument Header & APFS Container X-Ray -->
+  <header class="chassis">
+    <div class="chassis-inner">
+      <div class="topbar">
+        <div class="brand-cluster">
+          <div class="brand-mark" aria-hidden="true">
+            <span class="mark-slice s1"></span>
+            <span class="mark-slice s2"></span>
+            <span class="mark-slice s3"></span>
+          </div>
+          <div>
+            <div class="brand-title-row">
+              <h1 class="brand-name">CoreSlice</h1>
+              <span class="device-tag" id="containerTag">APFS Container</span>
+            </div>
+            <p class="brand-sub" id="scanStatusLine">Initializing APFS volume telemetry…</p>
+          </div>
+        </div>
+
+        <div class="topbar-actions">
+          <div class="trash-pill" id="trashPill" hidden>
+            <span class="trash-dot"></span>
+            <span class="trash-label">In Trash: <strong id="trashSizeText">0 B</strong></span>
+            <button type="button" class="btn-trash-empty" id="emptyTrashBtn">Empty Trash</button>
+          </div>
+          <button type="button" class="btn-rescan" id="rescanBtn">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+            <span id="rescanBtnText">Rescan Disk</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Signature Element: Live APFS Physical Container Gauge -->
+      <section class="apfs-meter-card" aria-label="Physical SSD APFS Allocation">
+        <div class="meter-headline-row">
+          <div class="meter-primary-readout">
+            <span class="readout-used" id="diskUsedText">— GB</span>
+            <span class="readout-sep">of</span>
+            <span class="readout-total" id="diskTotalText">— GB</span>
+            <span class="pressure-badge" id="pressureBadge" hidden>CRITICAL CAPACITY</span>
+          </div>
+          <div class="meter-free-readout">
+            <span class="free-label">Available Free</span>
+            <span class="free-val" id="diskFreeText">— GB</span>
+          </div>
+        </div>
+
+        <div class="apfs-bar-track" id="apfsBarTrack" role="list" aria-label="APFS Volume Segments">
+          <!-- Populated dynamically with proportional clickable segments -->
+        </div>
+
+        <div class="apfs-legend" id="apfsLegend">
+          <!-- Populated dynamically -->
+        </div>
+      </section>
+
+      <!-- Live Scan Progress Strip (visible while scanning) -->
+      <div class="scan-live-banner" id="scanBanner" hidden>
+        <div class="scan-pulse"></div>
+        <div class="scan-live-meta">
+          <div class="scan-live-stats">
+            <strong>Scanning APFS Data Volume</strong>
+            <span id="scanCounters">0 files · 0 dirs · 0.0 GB</span>
+          </div>
+          <div class="scan-current-path" id="scanCurrentPath">/System/Volumes/Data</div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Daylight Workbench -->
+  <main class="workbench">
+    <!-- Navigation Mode Switcher -->
+    <nav class="mode-rail" aria-label="Inspector Views">
+      <button type="button" class="mode-tab active" data-tab="smart">
+        <span class="tab-title">Smart Cleanup</span>
+        <span class="tab-badge badge-amber" id="badgeSmart">—</span>
+      </button>
+      <button type="button" class="mode-tab" data-tab="xray">
+        <span class="tab-title">“macOS / System Data” X-Ray</span>
+        <span class="tab-badge badge-steel" id="badgeXray">—</span>
+      </button>
+      <button type="button" class="mode-tab" data-tab="explorer">
+        <span class="tab-title">Folder Explorer &amp; Treemap</span>
+        <span class="tab-badge badge-cobalt" id="badgeExplorer">Data</span>
+      </button>
+      <button type="button" class="mode-tab" data-tab="large">
+        <span class="tab-title">Large Files Radar</span>
+        <span class="tab-badge badge-violet" id="badgeLarge">—</span>
+      </button>
+    </nav>
+
+    <!-- VIEW 1: SMART CLEANUP -->
+    <section class="view-panel active" id="view-smart">
+      <div class="toolbar-card">
+        <div class="toolbar-copy">
+          <h2>Actionable Space Recovery</h2>
+          <p>Categorized caches, build artifacts, Xcode simulators, and forgotten installers — deduplicated so no item overlaps.</p>
+        </div>
+        <div class="toolbar-controls">
+          <input type="search" id="smartSearchInput" class="search-input" placeholder="Filter caches, projects, apps…" aria-label="Filter cleanup items" />
+          <button type="button" class="btn-secondary" id="selectAllSafeBtn">Select Safe Caches</button>
+        </div>
+      </div>
+
+      <div id="smartGroupsContainer" class="groups-stack">
+        <div class="empty-state">Waiting for initial disk scan to complete…</div>
+      </div>
+    </section>
+
+    <!-- VIEW 2: macOS & SYSTEM DATA X-RAY -->
+    <section class="view-panel" id="view-xray">
+      <div class="toolbar-card xray-intro-card">
+        <div class="toolbar-copy">
+          <h2>Why macOS Reports 80+ GB of “macOS” &amp; “System Data”</h2>
+          <p>Apple’s Storage Settings merges immutable OS partitions, RAM swapfiles, SIP-protected Simulator runtimes in <code>AssetsV2</code>, hidden home dotfiles (<code>~/.nvm</code>, <code>~/.cache</code>), and all of <code>~/Library</code> into opaque buckets. Here is the exact physical breakdown on your Mac.</p>
+        </div>
+        <div class="toolbar-controls">
+          <button type="button" class="btn-secondary" id="openAppleStorageBtn">Open macOS Storage Settings</button>
+        </div>
+      </div>
+
+      <div id="xrayBucketsContainer" class="xray-stack">
+        <div class="empty-state">Waiting for disk scan…</div>
+      </div>
+    </section>
+
+    <!-- VIEW 3: FOLDER EXPLORER & TREEMAP -->
+    <section class="view-panel" id="view-explorer">
+      <div class="explorer-nav-card">
+        <div class="quick-jumps">
+          <span class="quick-label">Jump:</span>
+          <button type="button" class="jump-chip" data-jump="/">Data Root</button>
+          <button type="button" class="jump-chip" data-jump="~">Home (~)</button>
+          <button type="button" class="jump-chip" data-jump="~/Library">~/Library</button>
+          <button type="button" class="jump-chip" data-jump="~/Downloads">~/Downloads</button>
+          <button type="button" class="jump-chip" data-jump="/Applications">/Applications</button>
+          <button type="button" class="jump-chip" data-jump="/Library">/Library</button>
+          <button type="button" class="jump-chip" data-jump="/System/Volumes/Data/System/Library/AssetsV2">AssetsV2 (OS Assets)</button>
+        </div>
+        <div class="breadcrumb-row">
+          <button type="button" class="btn-up" id="explorerUpBtn" title="Go to parent directory">↑ Up</button>
+          <div class="breadcrumbs" id="explorerBreadcrumbs"></div>
+          <div class="explorer-folder-total" id="explorerCurrentTotal"></div>
+        </div>
+      </div>
+
+      <!-- Interactive Squarified Treemap -->
+      <div class="treemap-card">
+        <div class="treemap-header">
+          <span class="treemap-title">Proportional Block Map <span class="muted-hint">(click any block to drill down)</span></span>
+          <span class="treemap-hover-info" id="treemapHoverInfo">Hover a block to inspect</span>
+        </div>
+        <div class="treemap-stage" id="treemapStage"></div>
+      </div>
+
+      <!-- Directory & File Table -->
+      <div class="table-card">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th class="col-check"></th>
+              <th>Name</th>
+              <th class="col-share">Share</th>
+              <th class="col-size">Physical Size</th>
+              <th class="col-count">Items</th>
+              <th class="col-age">Modified</th>
+              <th class="col-actions">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="explorerTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- VIEW 4: LARGE FILES RADAR -->
+    <section class="view-panel" id="view-large">
+      <div class="toolbar-card">
+        <div class="toolbar-copy">
+          <h2>Largest Individual Files (&ge; 25 MB)</h2>
+          <p>Spot forgotten disk images, raw video exports, virtual machine disks, local LLM weights, and database files anywhere on disk.</p>
+        </div>
+        <div class="toolbar-controls">
+          <input type="search" id="largeSearchInput" class="search-input" placeholder="Search filename or path…" aria-label="Search large files" />
+        </div>
+      </div>
+
+      <div class="filter-pills" id="largeCategoryPills">
+        <button type="button" class="pill active" data-cat="all">All Types</button>
+        <button type="button" class="pill" data-cat="installer">Installers (.dmg/.pkg)</button>
+        <button type="button" class="pill" data-cat="archive">Archives (.zip/.tar)</button>
+        <button type="button" class="pill" data-cat="video">Video</button>
+        <button type="button" class="pill" data-cat="vm_disk">VM &amp; Disk Images</button>
+        <button type="button" class="pill" data-cat="ai_model">AI / ML Weights</button>
+        <button type="button" class="pill" data-cat="database">Databases</button>
+        <button type="button" class="pill" data-cat="other">Other</button>
+      </div>
+
+      <div class="table-card">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th class="col-check"></th>
+              <th>File &amp; Location</th>
+              <th class="col-cat">Type</th>
+              <th class="col-size">Physical Size</th>
+              <th class="col-age">Modified</th>
+              <th class="col-actions">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="largeFilesTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- Floating Selection Action Dock -->
+  <aside class="selection-dock" id="selectionDock" hidden aria-live="polite">
+    <div class="dock-inner">
+      <div class="dock-summary">
+        <span class="dock-count" id="dockCount">0 items selected</span>
+        <span class="dock-sep">·</span>
+        <strong class="dock-bytes" id="dockBytes">0 B</strong>
+      </div>
+      <div class="dock-buttons">
+        <button type="button" class="btn-dock-clear" id="clearSelectionBtn">Clear</button>
+        <button type="button" class="btn-dock-perm" id="deletePermanentBtn">Delete Permanently…</button>
+        <button type="button" class="btn-dock-trash" id="moveToTrashBtn">Move to Trash</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Confirmation Modal -->
+  <div class="modal-backdrop" id="confirmModal" hidden>
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <h3 id="modalTitle">Confirm Cleanup</h3>
+      <p id="modalDesc" class="modal-desc"></p>
+      <div class="modal-path-list" id="modalPathList"></div>
+      <div class="modal-note" id="modalNote"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" id="modalCancelBtn">Cancel</button>
+        <button type="button" class="btn-primary-confirm" id="modalConfirmBtn">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
