@@ -1,0 +1,12 @@
+# Compiled binaries
+coreslice
+*.exe
+*.out
+*.test
+
+# macOS metadata
+.DS_Store
+
+# Coverage & local scratch
+*.cov
+coverage.out
